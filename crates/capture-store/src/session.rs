@@ -1254,7 +1254,7 @@ impl Session {
     }
 }
 
-/// Refuse an agent's text that looks like it holds a credential (D3).
+/// Refuse an agent's text that holds a secret (D3), judged by `secret::find`.
 ///
 /// A person's text is flagged and kept; an agent's is refused, because an
 /// agent has no reason to store a secret and nothing it is refused costs the
@@ -1270,13 +1270,12 @@ fn refuse_agent_credential(name: &str, kind: Kind, body: &[u8]) -> Result<()> {
             .map(|b| b.text),
         _ => None,
     };
-    if text
-        .as_deref()
-        .is_some_and(capture_core::slug::looks_like_credential)
-    {
+    if let Some(found) = text.as_deref().and_then(crate::secret::find) {
         return Err(Error::Refused(format!(
-            "refused: this text looks like it holds a credential, and {name} is an agent. \
-             Nothing was written. Agents do not store secrets; leave them where they are kept."
+            "refused: this text looks like it holds a secret: {found}. \
+             {name} is an agent, and nothing was written. Agents do not store secrets; \
+             leave the value where it is kept and write about it in words. \
+             `capture read --stdin` runs the same check without writing."
         )));
     }
     Ok(())

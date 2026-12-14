@@ -1138,7 +1138,127 @@ pub fn explain(text: &str) -> Result<()> {
         say!("  markers    {}", parts.join(" "));
     }
 
+    // As a page: which lines become checklist items. A page is not read by the
+    // recognizer at all, so this is the only part of the above that applies to
+    // one (agent-use feedback 7, 15, 20).
+    let items = capture_parse::checklist_of(text);
+    if !items.is_empty() {
+        say!(
+            "  as a page  {} checklist item{}, from lines starting \"- \", \"* \", \"[ ]\" or \"[x]\"",
+            items.len(),
+            if items.len() == 1 { "" } else { "s" }
+        );
+        for i in items.iter().take(5) {
+            say!("               line {}: {}", i.line + 1, i.item);
+        }
+        if items.len() > 5 {
+            say!("               and {} more", items.len() - 5);
+        }
+    }
+
+    // The check an agent's write must pass, run without writing, so an agent
+    // can reword once rather than guess (agent-use feedback 21).
+    match capture_store::secret::find(text) {
+        None => say!("  agent      an agent may write this"),
+        Some(f) => say!("  agent      an agent would be refused: {f}"),
+    }
+
     Ok(())
+}
+
+/// The wiki's pages as a tree (agent-use feedback 5).
+///
+/// The same pages the desktop's sidebar lists — every note given a name — each
+/// under the page it was filed under with `--under` or `capture parent`. A page
+/// filed under something that is not itself a named page sits at the top, with
+/// that parent named beside it, so a filing is never silently dropped.
+pub fn tree(paths: &StorePaths, json: bool) -> Result<()> {
+    let store = open(paths)?;
+    let named = store.named()?;
+    answer(&Tree { named }, json);
+    Ok(())
+}
+
+struct Tree {
+    named: Vec<projection::Named>,
+}
+
+impl Tree {
+    /// Pages whose parent is `slug`, or the top when `slug` is `None`.
+    fn under(&self, slug: Option<&str>) -> Vec<&projection::Named> {
+        let slugs: std::collections::HashSet<&str> =
+            self.named.iter().map(|n| n.slug.as_str()).collect();
+        self.named
+            .iter()
+            .filter(|n| match (slug, n.parent.as_deref()) {
+                (None, None) => true,
+                // Filed under something that is not a page here: shown at the top.
+                (None, Some(p)) => !slugs.contains(p),
+                (Some(s), Some(p)) => s == p,
+                (Some(_), None) => false,
+            })
+            .collect()
+    }
+
+    fn node(&self, n: &projection::Named, seen: &mut Vec<String>) -> Json {
+        // A cycle cannot be filed (set_parent refuses one), but a tree printer
+        // that trusts that loops forever the day it is wrong.
+        let kids = if seen.contains(&n.slug) {
+            Vec::new()
+        } else {
+            seen.push(n.slug.clone());
+            let k = self
+                .under(Some(&n.slug))
+                .into_iter()
+                .map(|c| self.node(c, seen))
+                .collect();
+            seen.pop();
+            k
+        };
+        obj([
+            ("name", n.alias.as_str().into()),
+            ("slug", n.slug.as_str().into()),
+            ("parent", n.parent.clone().into()),
+            ("children", arr(kids)),
+        ])
+    }
+
+    fn print(&self, n: &projection::Named, depth: usize, seen: &mut Vec<String>) {
+        let away = match n.parent.as_deref() {
+            Some(p) if depth == 0 => format!("  (under {p}, not a page)"),
+            _ => String::new(),
+        };
+        say!("{}{}{away}", "  ".repeat(depth), n.alias);
+        if seen.contains(&n.slug) {
+            return;
+        }
+        seen.push(n.slug.clone());
+        for c in self.under(Some(&n.slug)) {
+            self.print(c, depth + 1, seen);
+        }
+        seen.pop();
+    }
+}
+
+impl View for Tree {
+    fn json(&self) -> Json {
+        let mut seen = Vec::new();
+        arr(self
+            .under(None)
+            .into_iter()
+            .map(|n| self.node(n, &mut seen)))
+    }
+
+    fn prose(&self) {
+        if self.named.is_empty() {
+            say!("No pages yet. Start one with: capture page new <title>");
+            return;
+        }
+        let mut seen = Vec::new();
+        for n in self.under(None) {
+            self.print(n, 0, &mut seen);
+        }
+    }
 }
 
 /// Notes captured while a recurring thing was happening.
@@ -1534,10 +1654,35 @@ pub fn show(paths: &StorePaths, name: &str, json: bool) -> Result<()> {
         _ => Vec::new(),
     };
     let version = store.head_of(&n.tgt)?.unwrap_or(n.tgt);
+    // Where it is filed, and what is filed under it, so a page written with
+    // `--under` can be confirmed without the desktop (agent-use feedback 5).
+    let parent = match n.parent {
+        Some(p) => store.note(&p)?.map(|r| Filed {
+            name: r.alias.clone().unwrap_or_else(|| r.slug.clone()),
+            slug: r.slug,
+        }),
+        None => None,
+    };
+    let children = store
+        .children_of(&n.tgt)?
+        .into_iter()
+        .map(|slug| -> Result<Filed> {
+            let name = match store.resolve(&slug)? {
+                Some(t) => store.note(&t)?.and_then(|r| r.alias),
+                None => None,
+            };
+            Ok(Filed {
+                name: name.unwrap_or_else(|| slug.clone()),
+                slug,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
     answer(
         &Page {
             version,
             items,
+            parent,
+            children,
             note: n,
             promotion,
             unclear_hour,
@@ -1558,9 +1703,28 @@ fn labelled_day(d: &str) -> String {
         .unwrap_or_else(|| d.to_string())
 }
 
+/// A note named by where it is filed: its name, and its slug beside it.
+struct Filed {
+    name: String,
+    slug: String,
+}
+
+impl Filed {
+    fn json(&self) -> Json {
+        obj([
+            ("name", self.name.as_str().into()),
+            ("slug", self.slug.as_str().into()),
+        ])
+    }
+}
+
 /// One note in full: its fields, what it was recognised as, and its links.
 struct Page {
     note: NoteRow,
+    /// The page it is filed under.
+    parent: Option<Filed>,
+    /// The pages filed directly under it.
+    children: Vec<Filed>,
     promotion: Option<projection::PromotionRow>,
     /// An hour written without am or pm, which the promotion left untimed.
     unclear_hour: Option<u32>,
@@ -1588,6 +1752,8 @@ impl View for Page {
             backlinks,
             version,
             now,
+            parent,
+            children,
         } = self;
         // What it was recognised as was printed and never carried here, so a
         // script could not ask a note whether it is a task without reading
@@ -1627,6 +1793,8 @@ impl View for Page {
                     ])
                 })),
             ),
+            ("parent", parent.as_ref().map_or(Json::Null, Filed::json)),
+            ("children", arr(children.iter().map(Filed::json))),
             ("links", arr(links.iter().map(link_json))),
             ("backlinks", arr(backlinks.iter().map(backlink_json))),
             ("version", capture_core::id::hexed(&version.0).into()),
@@ -1642,12 +1810,21 @@ impl View for Page {
             items,
             links,
             backlinks,
+            parent,
+            children,
             ..
         } = self;
         say!("{}", n.slug);
         say!("{}", "-".repeat(n.slug.chars().count()));
         if let Some(a) = &n.alias {
             say!("also {a}");
+        }
+        if let Some(p) = parent {
+            say!("under {}", p.name);
+        }
+        if !children.is_empty() {
+            let names: Vec<&str> = children.iter().map(|c| c.name.as_str()).collect();
+            say!("holds {}", names.join(", "));
         }
 
         match &n.text {

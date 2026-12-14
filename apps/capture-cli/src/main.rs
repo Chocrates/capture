@@ -184,6 +184,30 @@ fn wrote_json(name: Option<&str>) -> Result<()> {
         .promotion_of(&tgt)?
         .map_or_else(|| "note".to_string(), |p| p.kind);
     let shown = row.alias.clone().unwrap_or_else(|| row.slug.clone());
+    // On a page every "- " line is a checklist item, which is not how a model
+    // writes a bullet. Counting them in the answer is what lets a writer see
+    // that ten agenda lines just became ten tasks (agent-use feedback 7, 20).
+    let checklist = if kind == "page" {
+        row.text
+            .as_deref()
+            .map_or(0, |t| capture_parse::checklist_of(t).len())
+    } else {
+        0
+    };
+    let notice = match (out::noticed(), checklist) {
+        (n, 0) => n,
+        (n, c) => {
+            let items = format!(
+                "{c} checklist item{} on this page: every line starting \"- \", \"* \" or \"[ ]\" is one. \
+                 Write \"• \" or \"1. \" for lines that are not to do.",
+                if c == 1 { "" } else { "s" }
+            );
+            Some(match n {
+                Some(n) => format!("{n} {items}"),
+                None => items,
+            })
+        }
+    };
     out::answer_line(
         &obj([
             ("name", shown.into()),
@@ -191,7 +215,8 @@ fn wrote_json(name: Option<&str>) -> Result<()> {
             ("version", capture_core::id::hexed(&version.0).into()),
             ("kind", kind.into()),
             ("by", row.by.clone().into()),
-            ("notice", out::noticed().into()),
+            ("checklist", (checklist as u64).into()),
+            ("notice", notice.into()),
         ])
         .render(),
     );
@@ -244,6 +269,7 @@ fn agent_may(c: &Command, name: &str) -> Result<()> {
             | Command::Projects { .. }
             | Command::Entity { .. }
             | Command::Intents { .. }
+            | Command::Tree { .. }
             | Command::Read { .. }
             | Command::Search { .. }
             | Command::Links { .. }
@@ -334,8 +360,9 @@ fn run(command: Command) -> Result<()> {
         Command::Review { json } => read::review(&paths()?, json),
         Command::Intent { cue, arg, then } => write::intent(paths()?, &cue, &arg, &then),
         Command::Intents { json } => read::intents(&paths()?, json),
+        Command::Tree { json } => read::tree(&paths()?, json),
         Command::During { name, json } => read::during(&paths()?, &name, json),
-        Command::Read { text } => read::explain(&text),
+        Command::Read { text } => read::explain(&input::read(&text)?),
         Command::CarriesForward { name } => write::carries_forward(paths()?, &name),
         Command::Reviewed { name, outcome } => write::reviewed(paths()?, &name, &outcome),
         Command::Occurrence { name, occ, done } => write::occurrence(paths()?, &name, &occ, done),

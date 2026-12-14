@@ -245,6 +245,10 @@ pub enum Command {
     Intents {
         json: bool,
     },
+    /// The wiki's pages as a tree: each under the page it is filed under.
+    Tree {
+        json: bool,
+    },
     /// Notes captured while a recurring thing was happening.
     During {
         name: String,
@@ -252,7 +256,7 @@ pub enum Command {
     },
     /// Show what the recognizer makes of some text, without storing anything.
     Read {
-        text: String,
+        text: Source,
     },
     /// Say that missing an instance of a series leaves something owed.
     CarriesForward {
@@ -662,6 +666,13 @@ where
             }),
         },
         "read" => {
+            // `--stdin` reads a whole page's text, which is what an agent wants
+            // checked before it writes one (agent-use feedback 21).
+            if args[1..] == ["--stdin"] {
+                return Ok(Command::Read {
+                    text: Source::Stdin,
+                });
+            }
             let text = args[1..].join(" ");
             if text.is_empty() {
                 return Err(Bad::UnknownFlag {
@@ -669,7 +680,9 @@ where
                     flag: "nothing to read".into(),
                 });
             }
-            Ok(Command::Read { text })
+            Ok(Command::Read {
+                text: Source::Words(text),
+            })
         }
         "during" => one_name(&args[1..], "during", |name, json| Command::During {
             name,
@@ -684,6 +697,17 @@ where
                     flag: extra.clone(),
                 }),
                 None => Ok(Command::Intents { json }),
+            }
+        }
+        "tree" => {
+            let rest = &args[1..];
+            let json = has_json(rest);
+            match rest.iter().find(|a| *a != "--json") {
+                Some(extra) => Err(Bad::UnknownFlag {
+                    command: "tree".into(),
+                    flag: extra.clone(),
+                }),
+                None => Ok(Command::Tree { json }),
             }
         }
         "review" => {
@@ -1698,6 +1722,23 @@ fn text_command(
             }
             "--stdin" if words.is_empty() => stdin = true,
             "--expect" if takes_expect => match it.next() {
+                // An empty or missing version, usually a script's variable that
+                // came out empty: `--expect $V --stdin` hands `--stdin` over as
+                // the version and then complained there was "nothing to edit"
+                // (agent-use feedback 17). Name the real problem instead.
+                Some(v) if v.trim().is_empty() || v.starts_with("--") => {
+                    return Err(Bad::Value {
+                        command: verb.into(),
+                        problem: format!(
+                            "--expect needs a version (from show --json), and got {}",
+                            if v.trim().is_empty() {
+                                "an empty one".to_string()
+                            } else {
+                                format!("the flag {v}")
+                            }
+                        ),
+                    });
+                }
                 Some(v) => expect = Some(v.clone()),
                 None => {
                     return Err(Bad::Value {
@@ -1833,6 +1874,7 @@ TIME AND TASKS
   capture forget <id>            abandon a plan, by its id from capture intents
   capture parent <page> <under>  put a page under another in the wiki
   capture parent <page>          put it back at the top
+  capture tree                   the pages, each under the page it is filed under
   capture task <name> [due]      say it is a task, optionally due YYYY-MM-DD
   capture done|undone <name>     finish a task, or open it again
   capture done|undone <name> <occ>   one instance of a series, by its start
@@ -1840,6 +1882,8 @@ TIME AND TASKS
   capture engaged|deferred <name>    what became of one that was offered
   capture carries-forward <name>     missing this series leaves something owed
   capture read <text>            what the recognizer makes of it, storing nothing
+  capture read --stdin           the same for a page's text, with its checklist
+                                 lines and whether an agent could write it
 
   A capture becomes a task on its own only where a verb and a day agree —
   "call the dentist tomorrow". A verb alone is a suggestion and nothing more,

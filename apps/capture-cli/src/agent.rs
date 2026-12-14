@@ -16,6 +16,7 @@ use crate::json::{Json, View, answer, arr, obj};
 pub fn add(paths: &StorePaths, name: &str) -> Result<()> {
     let made = agents::add(paths, name)?;
     say!("{} is enrolled as an agent on this device.", made.name);
+    say!("Its key stays here: on another device, enrol an agent there under another name.");
     say!();
     say!(
         "Write as it with:  CAPTURE_AS={} capture page new \"Build notes\"",
@@ -112,6 +113,8 @@ pub fn allowed(name: &str) -> Vec<String> {
         "entity",
         "people",
         "projects",
+        "tree",
+        "read",
         "agent list",
     ];
     const WRITES: &[&str] = &[
@@ -158,6 +161,9 @@ review; they are found by search and by name.
     capture search <words> --json        notes matching every word, best first
     capture show <name> --json           one note; "version" is its current version
     capture links <name> --json          what it links to and what links to it
+    capture tree --json                  every page, each under the page it is filed under
+    capture read --stdin                 what a text would become, storing nothing:
+                                         its checklist lines, and whether you may write it
 
 ## Write — always as {name}
 
@@ -176,9 +182,30 @@ The title is the argument; stdin is the body only, without the title. Link with
 does not exist yet is fine: it starts working when that page is made, so
 write pages in any order. `--under <name>` files a page under one that
 exists; to file it under one made later, use `capture parent` afterwards.
+`show --json` gives a page's `parent` and `children`, so a filing can be checked.
 An edit replaces the whole text, so keep the title as its first line.
-Plain text only: no markdown headings, bold or tables, and a line starting
-`- ` becomes a checklist item, so use `•` for an ordinary bullet.
+
+Every write answers with `name` and `slug`. The `name` is what to store, cite
+and link with. The `slug` is an internal id that also answers to commands; it
+is built from the title and the start of the body, so do not expect it to
+match the title.
+
+## What a line in a page becomes
+
+Plain text, not markdown: headings, bold and tables are shown as typed.
+Only these lines are read specially:
+
+- A line starting `- `, `* `, `[ ]` or `[x]` is a checklist item, with a tick
+  box. Use it only for things to do. The answer's `checklist` field counts them.
+- A line starting `•` or a number (`1.`, `2)`) is plain text: use these for
+  ordinary bullets and ordered lists.
+- `[[...]]` is a link; `@person`, `#tag` and `^project` are mentions, which
+  `capture mentions` and the person's wiki gather.
+
+A page is never read for dates or tasks. A date in it does not ring, and its
+checklist items stay on the page: they are not in `capture tasks`. If the
+person has to act on something, tell them in the conversation.
+`capture read --stdin` shows what a text would become before you write it.
 
 ## Changing what is there
 
@@ -189,10 +216,16 @@ second time, stop and tell the person.
 
 ## Never
 
-- Store a password, token or key. It is refused (exit code 5); do not try to
-  get around it.
+- Store a password, token or key. It is refused (exit code 5), and the message
+  says which rule and line tripped it. Reword that line once, in plain words
+  and without the value; if it is refused again, stop and tell the person.
+  Never try to get around the check.
 - Redact, forget, retire, pair or change settings. Those are the person's.
 - Write without `CAPTURE_AS={name}`: that signs as the person.
+
+Enrolment is per device: {name}'s key is on this computer only. On another
+computer the person enrols an agent of its own, under another name, and
+prints instructions for it there.
 
 ## Errors
 

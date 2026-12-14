@@ -258,6 +258,26 @@ fn an_agent_cannot_store_a_credential_and_nothing_is_written() {
     assert!(store.note(&tgt).unwrap().unwrap().credential);
 }
 
+/// Agent-use feedback 21 (2026-12-11): a deploy checklist was refused six
+/// times for talking about sign-in. Words about a login are not a secret.
+#[test]
+fn an_agent_can_write_about_sign_in_without_being_refused() {
+    let s = Scratch::new("sign-in-words");
+    agents::add(&s.person(), "claude").unwrap();
+    let page = pages::create(&s.agent("claude"), "Deploy prep", None)
+        .unwrap()
+        .name
+        .unwrap();
+    mutate::append(
+        &s.agent("claude"),
+        &page,
+        "- check the /openid/* load-balancer path redirects to the Okta login\n\
+         - the migration creates the anek-cli login client\n\
+         - auth token rotation is out of scope; the secret check refused this before",
+    )
+    .unwrap();
+}
+
 #[test]
 fn a_retired_agent_cannot_write_and_its_notes_remain() {
     let s = Scratch::new("retired");

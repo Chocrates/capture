@@ -328,3 +328,87 @@ fn walk(d: &std::path::Path) -> Vec<PathBuf> {
     out.sort();
     out
 }
+
+/// What the first real agent sessions could not see from the command line
+/// (agent-use feedback 5, 7, 17, 20, 21; 2026-12).
+#[test]
+fn what_an_agent_wrote_can_be_checked_from_the_command_line() {
+    let s = Store::new("checked");
+    s.person(&["agent", "add", "claude"]);
+
+    // The checklist count: ten markdown bullets are ten tasks, and the answer
+    // says so instead of a null notice.
+    let made = s.agent(
+        &["page", "new", "Meeting", "--stdin", "--json"],
+        Some("Agenda\n- context lake\n- schema\n1. ordered is plain\n• so is this\n"),
+    );
+    assert_eq!(made["checklist"], 2, "{made}");
+    assert!(
+        made["notice"]
+            .as_str()
+            .unwrap()
+            .contains("2 checklist items"),
+        "{made}"
+    );
+
+    // Parent and children, in show and in the tree.
+    s.agent(
+        &[
+            "page", "new", "Retro", "--under", "meeting", "--stdin", "--json",
+        ],
+        Some("went fine"),
+    );
+    let shown = s.agent(&["show", "retro", "--json"], None);
+    assert_eq!(shown["parent"]["name"], "meeting", "{shown}");
+    let shown = s.agent(&["show", "meeting", "--json"], None);
+    assert_eq!(shown["children"][0]["name"], "retro", "{shown}");
+    let tree = s.agent(&["tree", "--json"], None);
+    let top = tree
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["name"] == "meeting")
+        .unwrap_or_else(|| panic!("{tree}"));
+    assert_eq!(top["children"][0]["name"], "retro", "{tree}");
+
+    // An empty --expect names the real problem.
+    let out = s.run(
+        Some("claude"),
+        &["edit", "meeting", "--expect", "--stdin", "--json"],
+        Some("x"),
+    );
+    assert_eq!(out.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("--expect needs a version"), "{err}");
+
+    // The secret check names its rule, and `read --stdin` runs it dry.
+    let out = s.run(
+        Some("claude"),
+        &["append", "meeting", "--stdin", "--json"],
+        Some("ok\nDB_PASSWORD=hunter22\n"),
+    );
+    assert_eq!(out.status.code(), Some(5));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("secret-named key") && err.contains("line "),
+        "{err}"
+    );
+    assert!(
+        !err.contains("hunter22"),
+        "the refusal repeated the secret: {err}"
+    );
+
+    let out = s.run(
+        Some("claude"),
+        &["read", "--stdin"],
+        Some("check the Okta login and the /openid/* path\n- one task\n"),
+    );
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{said}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(said.contains("an agent may write this"), "{said}");
+    assert!(said.contains("1 checklist item"), "{said}");
+}

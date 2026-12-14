@@ -33,13 +33,27 @@ lists, links and entity pages, labelled with the agent's name.
 
 ### Requirement: An agent cannot store a credential
 
-A write from an agent origin whose text looks like it holds a credential SHALL
-be refused and nothing SHALL be written.
+A write from an agent origin whose text holds a credential SHALL be refused
+and nothing SHALL be written. The check SHALL judge values (a private key block,
+a password in a connection string, a value assigned to a secret-named key, a
+bearer token, a known key prefix, a long random-looking string) and SHALL NOT
+refuse text for its vocabulary alone. The refusal SHALL name the rule and the
+line that tripped it, without repeating the value, and `capture read --stdin`
+SHALL run the same check without writing.
 
 #### Scenario: A token in agent text
 - **WHEN** an agent tries to append "API key: sk-abc123def456ghi789jkl012"
-- **THEN** the write is refused with a reason
+- **THEN** the write is refused with a reason naming the rule and the line
 - **AND** the page is unchanged
+
+#### Scenario: Words about signing in
+- **WHEN** an agent appends "check the /openid/* path redirects to the Okta login"
+- **THEN** the write succeeds
+
+#### Scenario: Checking before writing
+- **WHEN** an agent runs `capture read --stdin` with text holding `DB_PASSWORD=hunter22`
+- **THEN** it is told an agent would be refused, and why
+- **AND** nothing is written
 
 ### Requirement: The harness setup is printed, not installed
 
