@@ -210,6 +210,16 @@ pub fn status(paths: &StorePaths) -> Result<()> {
 
     say!("store       {}", paths.root.display());
     say!("notes       {}", state.note_count()?);
+    // An agent's notes are out of the timeline and review, so this is where
+    // the person sees how much each has written (agent-use feedback 4).
+    let by_agent = state.agent_note_counts()?;
+    if !by_agent.is_empty() {
+        let parts: Vec<String> = by_agent.iter().map(|(n, c)| format!("{n} {c}")).collect();
+        say!(
+            "by agents   {}   (capture agent log <name>)",
+            parts.join(", ")
+        );
+    }
     say!("events      {}", log.count()?);
     say!("generation  {generation}");
 

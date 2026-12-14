@@ -1381,7 +1381,7 @@ impl View for Intents {
     }
 }
 
-fn utc() -> capture_time::Zone {
+pub(crate) fn utc() -> capture_time::Zone {
     capture_time::Zone::new("UTC").expect("UTC is always present")
 }
 

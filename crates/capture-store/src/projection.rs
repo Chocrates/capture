@@ -3145,6 +3145,23 @@ impl Store {
         Ok(out)
     }
 
+    /// How many notes each agent started, by name, most first.
+    pub fn agent_note_counts(&self) -> Result<Vec<(String, u64)>> {
+        let mut st = self.conn.prepare(
+            "SELECT an.name, COUNT(*) FROM agent_notes an
+             JOIN notes n ON n.tgt = an.tgt AND n.redacted_at IS NULL
+             GROUP BY an.name ORDER BY COUNT(*) DESC, an.name",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64))
+        })?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
     /// A note's tags.
     pub fn tags_of(&self, tgt: &EventId) -> Result<Vec<String>> {
         let mut st = self

@@ -344,6 +344,10 @@ pub enum Command {
         json: bool,
     },
     /// Print a skill and a permission allowlist for a harness.
+    AgentLog {
+        name: String,
+        json: bool,
+    },
     AgentInstructions {
         /// The agent the skill names; without one it names none and relies on
         /// the harness's `CAPTURE_AS`.
@@ -1113,6 +1117,16 @@ where
         }
         "agent" => match &args[1..] {
             [add, name] if add == "add" => Ok(Command::AgentAdd { name: name.clone() }),
+            [log, name] if log == "log" => Ok(Command::AgentLog {
+                name: name.clone(),
+                json: false,
+            }),
+            [log, name, j] | [log, j, name] if log == "log" && j == "--json" => {
+                Ok(Command::AgentLog {
+                    name: name.clone(),
+                    json: true,
+                })
+            }
             [list, rest @ ..] if list == "list" => match rest {
                 [] => Ok(Command::AgentList { json: false }),
                 [j] if j == "--json" => Ok(Command::AgentList { json: true }),
@@ -1124,7 +1138,7 @@ where
             [ins, rest @ ..] if ins == "instructions" => instructions_args(rest),
             _ => Err(Bad::Value {
                 command: "agent".into(),
-                problem: "agent add <name> | agent list | agent instructions [--name <name>] \
+                problem: "agent add <name> | agent list | agent log <name> | agent instructions [--name <name>] \
                           [--skill | --snippet | --allowlist | --check <file> | --merge <file>]"
                     .into(),
             }),
@@ -2050,6 +2064,7 @@ OPERATING
 AGENTS
   capture agent add <name>  enrol a program that writes as itself, not as you
   capture agent list        every agent, and whether it can still write
+  capture agent log <name>       what an agent wrote or edited, newest first
   capture agent instructions [--name <name>] [--skill | --snippet | --allowlist]
                           print a harness's skill, AGENTS.md lines and allowlist
   capture agent instructions --check <SKILL.md> | --merge <SKILL.md>

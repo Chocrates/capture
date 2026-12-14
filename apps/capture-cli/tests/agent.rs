@@ -471,3 +471,39 @@ fn what_an_agent_wrote_can_be_checked_from_the_command_line() {
     assert!(said.contains("an agent may write this"), "{said}");
     assert!(said.contains("1 checklist item"), "{said}");
 }
+
+/// Feedback 4: the person had no list of what an agent wrote.
+#[test]
+fn the_person_sees_what_an_agent_wrote_and_edited() {
+    let s = Store::new("agent-log");
+    s.person(&["agent", "add", "claude"]);
+    s.person(&["page", "new", "Mine"]);
+    s.agent(
+        &["page", "new", "Findings", "--stdin", "--json"],
+        Some("one"),
+    );
+    s.agent(&["append", "findings", "--stdin", "--json"], Some("two"));
+    s.agent(
+        &["append", "mine", "--stdin", "--json"],
+        Some("a line from claude"),
+    );
+
+    let log: Value =
+        serde_json::from_str(s.person(&["agent", "log", "claude", "--json"]).trim()).unwrap();
+    let rows = log.as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{log}");
+    let findings = rows.iter().find(|r| r["name"] == "findings").unwrap();
+    assert_eq!(findings["started"], true);
+    assert_eq!(findings["writes"], 2);
+    let mine = rows.iter().find(|r| r["name"] == "mine").unwrap();
+    assert_eq!(
+        mine["started"], false,
+        "an edit to the person's page is listed too"
+    );
+
+    let status = s.person(&["status"]);
+    assert!(status.contains("by agents   claude 1"), "{status}");
+
+    let out = s.run(None, &["agent", "log", "nobody"], None);
+    assert_eq!(out.status.code(), Some(2));
+}

@@ -271,6 +271,7 @@ fn agent_may(c: &Command, name: &str) -> Result<()> {
             | Command::Intents { .. }
             | Command::Tree { .. }
             | Command::Whoami { .. }
+            | Command::AgentLog { .. }
             | Command::Read { .. }
             | Command::Search { .. }
             | Command::Links { .. }
@@ -363,6 +364,7 @@ fn run(command: Command) -> Result<()> {
         Command::Intents { json } => read::intents(&paths()?, json),
         Command::Tree { json } => read::tree(&paths()?, json),
         Command::Whoami { json } => agent::whoami(&paths()?, json),
+        Command::AgentLog { name, json } => agent::log(&paths()?, &name, json),
         Command::During { name, json } => read::during(&paths()?, &name, json),
         Command::Read { text } => read::explain(&input::read(&text)?),
         Command::CarriesForward { name } => write::carries_forward(paths()?, &name),

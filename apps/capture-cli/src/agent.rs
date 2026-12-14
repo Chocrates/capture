@@ -134,6 +134,153 @@ impl View for Whoami {
     }
 }
 
+/// What an agent wrote, newest first (agent-use feedback 4).
+///
+/// An agent's notes are kept out of the timeline and review on purpose, which
+/// left the person no list of them: `capture log` answers per note only. Read
+/// from the log rather than the projection, so an edit an agent made to one of
+/// the person's own notes is listed too, not only the notes it started.
+pub fn log(paths: &StorePaths, name: &str, json: bool) -> Result<()> {
+    use capture_core::event::Kind;
+    let log = capture_store::log::Log::open_read(&paths.events)?;
+    let events = log.all()?;
+    let roster = capture_core::roster::build(&events);
+    let Some(key) = roster
+        .agents
+        .iter()
+        .find_map(|(k, n)| (n == name).then_some(*k))
+    else {
+        return Err(capture_store::Error::NotFound(format!("agent {name}")));
+    };
+    let devs: Vec<_> = roster
+        .origins
+        .iter()
+        .filter_map(|(d, k)| (*k == key).then_some(*d))
+        .collect();
+
+    // One row per note: when the agent last touched it, how many times, and
+    // whether it started it.
+    let mut touched: std::collections::BTreeMap<[u8; 32], Touched> = Default::default();
+    for e in events.iter().filter(|e| devs.contains(&e.header.dev)) {
+        let (tgt, started) = if e.header.kind == Kind::CAPTURE {
+            (e.header.id(), true)
+        } else if let Some(t) = e.header.tgt {
+            (t, false)
+        } else {
+            continue;
+        };
+        let t = touched.entry(tgt.0).or_insert(Touched {
+            tgt,
+            last: 0,
+            writes: 0,
+            started: false,
+        });
+        t.last = t.last.max(e.header.hlc.wall);
+        // Writes of text; naming, filing and tagging touch the note too but
+        // are not what "it wrote this twice" means.
+        if e.header.kind == Kind::CAPTURE || e.header.kind == Kind::EDIT {
+            t.writes += 1;
+        }
+        t.started |= started;
+    }
+
+    let state = crate::read::open(paths)?;
+    let mut rows = Vec::new();
+    for t in touched.into_values() {
+        let Some(n) = state.note(&t.tgt)? else {
+            continue;
+        };
+        rows.push(Wrote {
+            name: n.alias.clone().unwrap_or_else(|| n.slug.clone()),
+            first_line: n
+                .text
+                .as_deref()
+                .and_then(|x| x.lines().next())
+                .unwrap_or("")
+                .to_string(),
+            by_agent: n.by.as_deref() == Some(name),
+            redacted: n.redacted_at.is_some(),
+            t,
+        });
+    }
+    rows.sort_by_key(|r| std::cmp::Reverse(r.t.last));
+    answer(
+        &AgentLog {
+            name: name.to_string(),
+            rows,
+        },
+        json,
+    );
+    Ok(())
+}
+
+struct Touched {
+    tgt: capture_core::EventId,
+    last: u64,
+    writes: usize,
+    started: bool,
+}
+
+struct Wrote {
+    name: String,
+    first_line: String,
+    /// The note is the agent's (it started it), as `show` reports `by`.
+    by_agent: bool,
+    redacted: bool,
+    t: Touched,
+}
+
+struct AgentLog {
+    name: String,
+    rows: Vec<Wrote>,
+}
+
+impl View for AgentLog {
+    fn json(&self) -> Json {
+        arr(self.rows.iter().map(|r| {
+            obj([
+                ("name", r.name.as_str().into()),
+                ("first_line", r.first_line.as_str().into()),
+                ("started", r.t.started.into()),
+                ("theirs", r.by_agent.into()),
+                ("writes", r.t.writes.into()),
+                ("last", r.t.last.into()),
+                ("redacted", r.redacted.into()),
+            ])
+        }))
+    }
+
+    fn prose(&self) {
+        if self.rows.is_empty() {
+            say!("{} has written nothing.", self.name);
+            return;
+        }
+        let width = self
+            .rows
+            .iter()
+            .map(|r| r.name.chars().count())
+            .max()
+            .unwrap_or(0)
+            .min(40);
+        let zone =
+            capture_time::Zone::new(&crate::read::local_zone()).unwrap_or_else(crate::read::utc);
+        for r in &self.rows {
+            let what = if r.t.started { "started" } else { "edited " };
+            let day = capture_time::civil_date(r.t.last as i64, zone);
+            say!(
+                "{day}  {what}  {:<width$}  {}{}",
+                r.name,
+                r.first_line,
+                if r.t.writes > 1 {
+                    format!("  ({} writes)", r.t.writes)
+                } else {
+                    String::new()
+                }
+            );
+        }
+    }
+}
+
 /// Every agent the roster knows.
 pub fn list(paths: &StorePaths, json: bool) -> Result<()> {
     answer(&Agents(agents::list(paths)?), json);
