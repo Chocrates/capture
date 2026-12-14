@@ -291,13 +291,26 @@ fn instructions_are_printed_and_nothing_else_is_written() {
     let before: Vec<_> = walk(&s.0);
     let out = s.person(&["agent", "instructions", "--name", "claude"]);
     assert!(out.contains("CAPTURE_AS=claude capture append"));
-    // The settings block is the one line after its marker; a note follows it.
-    let json = out.split("----\n").last().unwrap().lines().next().unwrap();
-    let v: Value = serde_json::from_str(json.trim()).unwrap();
     assert!(
         out.contains("trusted"),
         "says the allowlist needs a trusted folder"
     );
+    assert!(out.contains("## Notes"), "carries the AGENTS.md snippet");
+
+    // Each part alone, ready to redirect (agent-use feedback 9).
+    let skill = s.person(&["agent", "instructions", "--name", "claude", "--skill"]);
+    assert!(skill.starts_with("---\nname: capture-notes\n"), "{skill}");
+    assert!(!skill.contains("settings.json"), "{skill}");
+    let json = s.person(&[
+        "agent",
+        "instructions",
+        "--allowlist",
+        "claude",
+        "--name",
+        "claude",
+    ]);
+    let v: Value = serde_json::from_str(json.trim()).unwrap();
+    assert_eq!(v["env"]["CAPTURE_AS"], "claude");
     let allow: Vec<&str> = v["permissions"]["allow"]
         .as_array()
         .unwrap()
@@ -313,6 +326,52 @@ fn instructions_are_printed_and_nothing_else_is_written() {
         );
     }
     assert_eq!(walk(&s.0), before, "the store is untouched");
+}
+
+/// Feedback 12 and 13: a skill that names no agent, checked and merged after
+/// the person edited its description.
+#[test]
+fn an_installed_skill_is_checked_and_merged_keeping_the_persons_edits() {
+    let s = Store::new("skill-file");
+    let skill = s.person(&["agent", "instructions", "--skill"]);
+    assert!(!skill.contains("CAPTURE_AS=claude"), "{skill}");
+    let path = s.0.join("SKILL.md");
+    let mine = skill.replacen("description: ", "description: MINE. ", 1);
+    std::fs::write(&path, &mine).unwrap();
+    let p = path.to_str().unwrap();
+    assert!(
+        s.person(&["agent", "instructions", "--check", p])
+            .contains("up to date")
+    );
+
+    let stale = mine.replace("Prefer `append`", "Prefer append");
+    std::fs::write(&path, &stale).unwrap();
+    let out = s.run(None, &["agent", "instructions", "--check", p], None);
+    assert_eq!(out.status.code(), Some(4), "drift is a conflict");
+    let merged = s.person(&["agent", "instructions", "--merge", p]);
+    assert_eq!(
+        merged, mine,
+        "the generated part is current and MINE is kept"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        stale,
+        "--merge only prints"
+    );
+}
+
+#[test]
+fn whoami_says_who_a_write_signs_as() {
+    let s = Store::new("whoami");
+    let me: Value = serde_json::from_str(s.person(&["whoami", "--json"]).trim()).unwrap();
+    assert_eq!(me["as"], "person");
+    s.person(&["agent", "add", "claude"]);
+    let me = s.agent(&["whoami", "--json"], None);
+    assert_eq!(me["agent"], "claude");
+    assert_eq!(me["can_write"], true);
+    let out = s.run(Some("nobody"), &["whoami", "--json"], None);
+    let me: Value = serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim()).unwrap();
+    assert_eq!(me["can_write"], false, "{me}");
 }
 
 fn walk(d: &std::path::Path) -> Vec<PathBuf> {

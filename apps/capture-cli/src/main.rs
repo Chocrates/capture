@@ -270,6 +270,7 @@ fn agent_may(c: &Command, name: &str) -> Result<()> {
             | Command::Entity { .. }
             | Command::Intents { .. }
             | Command::Tree { .. }
+            | Command::Whoami { .. }
             | Command::Read { .. }
             | Command::Search { .. }
             | Command::Links { .. }
@@ -361,6 +362,7 @@ fn run(command: Command) -> Result<()> {
         Command::Intent { cue, arg, then } => write::intent(paths()?, &cue, &arg, &then),
         Command::Intents { json } => read::intents(&paths()?, json),
         Command::Tree { json } => read::tree(&paths()?, json),
+        Command::Whoami { json } => agent::whoami(&paths()?, json),
         Command::During { name, json } => read::during(&paths()?, &name, json),
         Command::Read { text } => read::explain(&input::read(&text)?),
         Command::CarriesForward { name } => write::carries_forward(paths()?, &name),
@@ -374,7 +376,7 @@ fn run(command: Command) -> Result<()> {
         Command::Append { name, text } => write::append(paths()?, &name, &text),
         Command::AgentAdd { name } => agent::add(&paths()?, &name),
         Command::AgentList { json } => agent::list(&paths()?, json),
-        Command::AgentInstructions { name } => agent::instructions(&name),
+        Command::AgentInstructions { name, part } => agent::instructions(name.as_deref(), &part),
         Command::Tag { name, tag } => write::tag(paths()?, &name, &tag),
         Command::Untag { name, tag } => write::untag(paths()?, &name, &tag),
         Command::Alias { name, alias } => write::alias(paths()?, &name, alias.as_deref()),

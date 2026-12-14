@@ -67,3 +67,23 @@ NOT write to any harness configuration.
 - **AND** the allowlist admits `capture search` and `CAPTURE_AS=claude capture edit`
 - **AND** it does not admit `capture redact`, `forget`, `retire`, `pair` or `set`
 - **AND** no file outside the output is written
+
+#### Scenario: One part at a time
+- **WHEN** `capture agent instructions --skill` is run
+- **THEN** only SKILL.md is printed, ready to redirect into a file
+- **AND** `--snippet` prints only lines for a harness's AGENTS.md or CLAUDE.md
+- **AND** `--allowlist --name <name>` prints only Claude Code settings, which set
+  `CAPTURE_AS` to the agent's name in their environment
+
+#### Scenario: A skill shared by several harnesses
+- **WHEN** the instructions are printed without `--name`
+- **THEN** the skill names no agent and writes with plain `capture`
+- **AND** it tells the agent to run `capture whoami` before its first write and
+  not to write if that does not name an agent
+
+#### Scenario: An installed skill after an upgrade
+- **WHEN** `capture agent instructions --check SKILL.md` is run on a skill whose
+  generated part is from an older capture
+- **THEN** it exits 4 and names `--merge`
+- **AND** `--merge SKILL.md` prints the file with only the part between capture's
+  markers replaced, keeping the person's own description, and writes nothing

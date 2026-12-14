@@ -249,6 +249,10 @@ pub enum Command {
     Tree {
         json: bool,
     },
+    /// Who a write from here signs as.
+    Whoami {
+        json: bool,
+    },
     /// Notes captured while a recurring thing was happening.
     During {
         name: String,
@@ -341,7 +345,10 @@ pub enum Command {
     },
     /// Print a skill and a permission allowlist for a harness.
     AgentInstructions {
-        name: String,
+        /// The agent the skill names; without one it names none and relies on
+        /// the harness's `CAPTURE_AS`.
+        name: Option<String>,
+        part: InstructionsPart,
     },
     /// Add a tag.
     Tag {
@@ -485,6 +492,24 @@ pub enum MuteTarget {
     Days(String, String),
     /// Everything naming a person or a project.
     Entity(String, String),
+}
+
+/// Which part of the instructions to print.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InstructionsPart {
+    /// Everything, with a heading over each part: for a person reading it.
+    All,
+    /// SKILL.md alone, ready to redirect into a file.
+    Skill,
+    /// Claude Code's settings: the agent's name and what it may run.
+    Allowlist,
+    /// A few lines for a harness's global AGENTS.md or CLAUDE.md.
+    Snippet,
+    /// Say whether an installed SKILL.md's generated part is this version's.
+    Check(String),
+    /// Print an installed SKILL.md with its generated part brought up to date
+    /// and everything outside it kept.
+    Merge(String),
 }
 
 /// Where a capture's text is to come from.
@@ -697,6 +722,17 @@ where
                     flag: extra.clone(),
                 }),
                 None => Ok(Command::Intents { json }),
+            }
+        }
+        "whoami" => {
+            let rest = &args[1..];
+            let json = has_json(rest);
+            match rest.iter().find(|a| *a != "--json") {
+                Some(extra) => Err(Bad::UnknownFlag {
+                    command: "whoami".into(),
+                    flag: extra.clone(),
+                }),
+                None => Ok(Command::Whoami { json }),
             }
         }
         "tree" => {
@@ -1085,21 +1121,11 @@ where
                     flag: other.clone(),
                 }),
             },
-            [ins, rest @ ..] if ins == "instructions" => match rest {
-                [] => Ok(Command::AgentInstructions {
-                    name: "claude".into(),
-                }),
-                [flag, name] if flag == "--name" => Ok(Command::AgentInstructions {
-                    name: name.clone(),
-                }),
-                [other, ..] => Err(Bad::UnknownFlag {
-                    command: "agent instructions".into(),
-                    flag: other.clone(),
-                }),
-            },
+            [ins, rest @ ..] if ins == "instructions" => instructions_args(rest),
             _ => Err(Bad::Value {
                 command: "agent".into(),
-                problem: "agent add <name> | agent list | agent instructions [--name <name>]"
+                problem: "agent add <name> | agent list | agent instructions [--name <name>] \
+                          [--skill | --snippet | --allowlist | --check <file> | --merge <file>]"
                     .into(),
             }),
         },
@@ -1694,6 +1720,62 @@ fn one_name(
 /// The remainder is joined rather than parsed, for the same reason capture text
 /// is: an edit may legitimately begin with a dash, and a parser that inspects
 /// it first would either consume it or refuse the line.
+/// `agent instructions [--name <name>] [--skill | --snippet | --allowlist |
+/// --check <file> | --merge <file>]`: at most one part, in any order with the name.
+fn instructions_args(rest: &[String]) -> Result<Command, Bad> {
+    let bad = |problem: &str| Bad::Value {
+        command: "agent instructions".into(),
+        problem: problem.into(),
+    };
+    let mut name = None;
+    let mut part = None;
+    let mut it = rest.iter();
+    while let Some(a) = it.next() {
+        let next = match a.as_str() {
+            "--name" => {
+                name = Some(
+                    it.next()
+                        .ok_or_else(|| bad("--name needs the agent's name"))?
+                        .clone(),
+                );
+                continue;
+            }
+            "--skill" => InstructionsPart::Skill,
+            "--snippet" => InstructionsPart::Snippet,
+            "--allowlist" => {
+                // `--allowlist claude`: the one harness whose settings it prints.
+                if it.as_slice().first().is_some_and(|h| h == "claude") {
+                    it.next();
+                }
+                InstructionsPart::Allowlist
+            }
+            "--check" => InstructionsPart::Check(
+                it.next()
+                    .ok_or_else(|| bad("--check needs the SKILL.md to check"))?
+                    .clone(),
+            ),
+            "--merge" => InstructionsPart::Merge(
+                it.next()
+                    .ok_or_else(|| bad("--merge needs the SKILL.md to merge into"))?
+                    .clone(),
+            ),
+            _ => {
+                return Err(Bad::UnknownFlag {
+                    command: "agent instructions".into(),
+                    flag: a.clone(),
+                });
+            }
+        };
+        if part.replace(next).is_some() {
+            return Err(bad("one part at a time"));
+        }
+    }
+    Ok(Command::AgentInstructions {
+        name,
+        part: part.unwrap_or(InstructionsPart::All),
+    })
+}
+
 /// `edit` and `append`: a name, then the text as words or `--stdin`, and for
 /// `edit` an optional `--expect VERSION`.
 ///
@@ -1875,6 +1957,7 @@ TIME AND TASKS
   capture parent <page> <under>  put a page under another in the wiki
   capture parent <page>          put it back at the top
   capture tree                   the pages, each under the page it is filed under
+  capture whoami                 who a write from here signs as: you, or an agent
   capture task <name> [due]      say it is a task, optionally due YYYY-MM-DD
   capture done|undone <name>     finish a task, or open it again
   capture done|undone <name> <occ>   one instance of a series, by its start
@@ -1967,8 +2050,10 @@ OPERATING
 AGENTS
   capture agent add <name>  enrol a program that writes as itself, not as you
   capture agent list        every agent, and whether it can still write
-  capture agent instructions [--name <name>]
-                          print a skill and a permission allowlist for it
+  capture agent instructions [--name <name>] [--skill | --snippet | --allowlist]
+                          print a harness's skill, AGENTS.md lines and allowlist
+  capture agent instructions --check <SKILL.md> | --merge <SKILL.md>
+                          is an installed skill current; bring it up to date
 
   CAPTURE_AS=<name> before a command signs what it writes as that agent.
   Its notes stay out of the timeline and review, and say who wrote them.
