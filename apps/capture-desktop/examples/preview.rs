@@ -17,7 +17,7 @@
 //! ```
 //!
 //! The fragment picks the view: `#timeline`, `#agenda`, `#tasks`, `#wiki`,
-//! `#lists`, `#review`, `#health`, `#note=<name>`, `#search=<words>`.
+//! `#lists`, `#review`, `#health`, `#note=<name>`, `#wiki=<name>`, `#search=<words>`.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
@@ -41,6 +41,11 @@ window.addEventListener("load", () => setTimeout(() => {
   if (view === "search") { const q = document.getElementById("q"); q.value = arg; q.dispatchEvent(new Event("input")); return; }
   const b = document.querySelector(`nav button[data-view="${view}"]`);
   if (b) b.click();
+  // `#wiki=<name>` opens that page in the wiki, as a click in its sidebar would.
+  if (view === "wiki" && arg) setTimeout(() => {
+    const row = [...document.querySelectorAll(".side-item")].find(r => r.title === arg);
+    if (row) row.click();
+  }, 300);
 }, 200));
 </script>
 "#;

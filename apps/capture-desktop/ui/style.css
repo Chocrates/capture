@@ -200,8 +200,12 @@ h2:first-child { margin-top: 0; }
  * The sidebar scrolls on its own, so a long list of people does not push the
  * page you are reading off the bottom. */
 .wiki { display: flex; gap: 1.2rem; align-items: flex-start; }
+/* The wiki takes the whole window. A page is read beside its sidebar, and the
+ * 60rem cap every other view keeps left half a maximised window empty while
+ * the sidebar cut page names short. */
+main:has(> .wiki) { max-width: none; }
 .sidebar {
-  flex: 0 0 13rem; position: sticky; top: 1rem;
+  flex: 0 0 clamp(14rem, 20vw, 24rem); position: sticky; top: 1rem;
   max-height: calc(100vh - 5rem); overflow-y: auto;
   border-right: 1px solid var(--line); padding-right: .8rem;
 }
@@ -219,6 +223,8 @@ h2:first-child { margin-top: 0; }
   color: var(--text); font: inherit; font-size: .85rem;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.side-item > .side-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.side-item > .side-count { flex: none; }
 .side-item:hover { background: var(--panel); }
 /* Where you are, kept visible. A sidebar that does not say which of its rows is
  * open is a list of links rather than a place. */

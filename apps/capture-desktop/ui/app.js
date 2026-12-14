@@ -1928,7 +1928,9 @@ async function showLists(tag) {
   // display order, so there is no separate thing to enumerate.
   side.append(el("div", "side-label", "tags"));
   for (const e of index.tags) {
-    const b = el("button", "side-item", e.name);
+    const b = el("button", "side-item");
+    b.append(el("span", "side-name", e.name));
+    b.title = e.name;
     if (e.count !== null && e.count !== undefined) {
       b.append(el("span", "side-count", String(e.count)));
     }
@@ -2024,7 +2026,11 @@ async function showWiki(at) {
     if (!entries.length) return;
     side.append(el("div", "side-label", label));
     for (const e of entries) {
-      const b = el("button", "side-item", e.name);
+      // The name in its own span, so a long one ends in an ellipsis and keeps
+      // its count, and the whole of it is a hover away.
+      const b = el("button", "side-item");
+      b.append(el("span", "side-name", e.name));
+      b.title = e.name;
       if (depth) b.style.paddingLeft = `${0.4 + depth(e) * 0.8}rem`;
       if (e.count !== null && e.count !== undefined) {
         b.append(el("span", "side-count", String(e.count)));
