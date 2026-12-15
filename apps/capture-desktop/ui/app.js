@@ -606,6 +606,36 @@ function toast(message) {
   toast.timer = setTimeout(() => { t.hidden = true; }, 4000);
 }
 
+/// Ask for one line, the way `window.prompt` would: the text, or null.
+///
+/// Drawn by the page because a Mac draws nothing. WKWebView leaves `prompt`
+/// to its host, wry does not implement it, and the call answers null at once —
+/// so every action behind one looked cancelled before anyone saw a question.
+/// Enter answers, Escape and Cancel answer null, exactly as `prompt` did, so
+/// callers keep the meaning they had: null is "no", "" is an answer.
+function ask(message, initial = "") {
+  const box = document.getElementById("ask");
+  const form = document.getElementById("ask-form");
+  const field = document.getElementById("ask-field");
+  document.getElementById("ask-message").textContent = message;
+  field.value = initial;
+  box.hidden = false;
+  field.focus();
+  field.select();
+  return new Promise((resolve) => {
+    const done = (answer) => {
+      box.hidden = true;
+      form.onsubmit = null;
+      field.onkeydown = null;
+      document.getElementById("ask-cancel").onclick = null;
+      resolve(answer);
+    };
+    form.onsubmit = (e) => { e.preventDefault(); done(field.value); };
+    field.onkeydown = (e) => { if (e.key === "Escape") done(null); };
+    document.getElementById("ask-cancel").onclick = () => done(null);
+  });
+}
+
 /// A store error, as distinct from a fault in this page.
 ///
 /// The difference decides what the reader is told, and getting it wrong told
@@ -1454,7 +1484,7 @@ function actions(n, into = view, promotion = null) {
   }
 
   add("Tag", async () => {
-    const tag = prompt("Tag:");
+    const tag = await ask("Tag:");
     if (!tag) return;
     await call("tag", { name: n.slug, tag });
     showNote(n.slug);
@@ -1462,7 +1492,7 @@ function actions(n, into = view, promotion = null) {
 
   if (n.tags.length) {
     add("Untag", async () => {
-      const tag = prompt(`Remove which tag?\n\n${n.tags.join("  ")}`);
+      const tag = await ask(`Remove which tag?\n\n${n.tags.join("  ")}`);
       if (!tag) return;
       await call("untag", { name: n.slug, tag });
       showNote(n.slug);
@@ -1473,7 +1503,7 @@ function actions(n, into = view, promotion = null) {
   // moved into the wrong branch is still in the timeline, in search and behind
   // every link — which is the whole reason this was allowed to exist.
   add("Move…", async () => {
-    const under = prompt(
+    const under = await ask(
       "Put this under which page?\n\nLeave empty to move it back to the top.",
       "",
     );
@@ -1489,13 +1519,13 @@ function actions(n, into = view, promotion = null) {
   // is the failing the whole system exists to compensate for.
   if (promotion && promotion.kind === "series") {
     add("Change from…", async () => {
-      const from = prompt(
+      const from = await ask(
         "Change it from which date onward?\n\n" +
           "The first occurrence on or after this day, written as 2026-09-15.\n" +
           "Everything before it keeps the rule it already had.",
       );
       if (!from) return;
-      const rule = prompt(
+      const rule = await ask(
         `From ${from.trim()} onward, how often?\n\n` +
           'Written the way you would capture it — "every tuesday at 9".',
         promotion.descriptor || "",
@@ -1531,7 +1561,7 @@ function actions(n, into = view, promotion = null) {
       // and deciding when it is owed are different decisions, and most tasks
       // arrive without a day. A prompt that insisted would push people into
       // inventing dates.
-      const due = prompt(
+      const due = await ask(
         "Due when? YYYY-MM-DD, or leave empty for no date.",
         "",
       );
@@ -1558,7 +1588,7 @@ function actions(n, into = view, promotion = null) {
   }
 
   add("Rename", async () => {
-    const alias = prompt("A chosen name (blank clears it):", n.alias || "");
+    const alias = await ask("A chosen name (blank clears it):", n.alias || "");
     if (alias === null) return;
     await call("set_alias", { name: n.slug, alias: alias.trim() || null });
     showNote(n.slug);
@@ -1760,7 +1790,7 @@ function entityActions(sigil, value, into) {
 
   const rename = el("button", "act", "rename");
   rename.addEventListener("click", async () => {
-    const display = prompt(
+    const display = await ask(
       `What to call ${sigil}${value}.\n\n` +
         "The notes are unchanged, and every spelling still reaches this page.",
     );
@@ -1771,7 +1801,7 @@ function entityActions(sigil, value, into) {
 
   const merge = el("button", "act", "merge into…");
   merge.addEventListener("click", async () => {
-    const into_name = prompt(
+    const into_name = await ask(
       `Merge ${sigil}${value} into which one?\n\n` +
         "As written, without the sigil. Nothing moves: both names reach one\n" +
         "page, and every note still says exactly what it said.",
@@ -1784,7 +1814,7 @@ function entityActions(sigil, value, into) {
 
   const bind = el("button", "act", "backing note…");
   bind.addEventListener("click", async () => {
-    const note = prompt(
+    const note = await ask(
       `The note that *is* ${sigil}${value}, by name.\n\n` +
         "Blank unbinds. It keeps being whatever it already was — a task stays\n" +
         "a task, and stays wherever tasks appear.",
@@ -1798,7 +1828,7 @@ function entityActions(sigil, value, into) {
   // them (pages, 2026-10-14). Binding replaces whatever note was bound.
   const page = el("button", "act", "start a page…");
   page.addEventListener("click", async () => {
-    const title = prompt(`Title of ${sigil}${value}'s page:`, value);
+    const title = await ask(`Title of ${sigil}${value}'s page:`, value);
     if (!title || !title.trim()) return;
     const made = await call("new_page_for", { sigil, value, title: title.trim() });
     if (made.notice) toast(made.notice);
@@ -2045,7 +2075,7 @@ async function showWiki(at) {
   // writing. A page is never read for dates or types (pages, 2026-10-13).
   const start = el("button", "side-item new-page", "+ New page");
   start.addEventListener("click", async () => {
-    const title = prompt("Title of the new page:");
+    const title = await ask("Title of the new page:");
     if (!title || !title.trim()) return;
     const made = await call("new_page", { title: title.trim(), under: null });
     if (made.notice) toast(made.notice);
@@ -2604,6 +2634,7 @@ setInterval(() => {
 /// the user is doing something, and waits.
 function refresh() {
   if (document.getElementById("confirm").hidden === false) return;
+  if (document.getElementById("ask").hidden === false) return;
   if (current === "timeline") showTimeline();
   else if (current === "health") showHealth();
   else if (current === "agenda") showAgenda(agendaDay);

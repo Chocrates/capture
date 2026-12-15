@@ -59,6 +59,23 @@
   </div>
 </div>
 
+<!--
+  The one-line question, in place of `window.prompt`. WKWebView on macOS shows
+  no prompt the host does not draw itself, and wry draws none: `prompt()` there
+  answers null at once, which every caller reads as "cancelled". Every action
+  behind one — Make a task, Tag, Rename, Move — did nothing on a Mac.
+-->
+<div id="ask" hidden>
+  <form class="panel" id="ask-form">
+    <p id="ask-message"></p>
+    <input id="ask-field" type="text" autocomplete="off">
+    <div class="row">
+      <button type="button" id="ask-cancel">Cancel</button>
+      <button type="submit" id="ask-ok">OK</button>
+    </div>
+  </form>
+</div>
+
 <div id="toast" hidden></div>
 
 <script src="app.js"></script>

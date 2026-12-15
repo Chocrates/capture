@@ -311,6 +311,14 @@ nav .hist:not(:disabled):hover { color: var(--text); }
                  padding: .4rem .6rem; font: inherit; }
 #confirm-go[disabled] { opacity: .4; cursor: not-allowed; }
 #confirm-go:not([disabled]) { color: var(--danger); border-color: var(--danger); }
+#ask { position: fixed; inset: 0; background: #000a;
+       display: grid; place-items: center; }
+#ask .panel { background: var(--panel); border: 1px solid var(--line);
+              border-radius: 10px; padding: 1.1rem; max-width: 32rem; }
+#ask-message { white-space: pre-wrap; margin-top: 0; }
+#ask input { width: 100%; background: var(--bg); color: var(--text);
+             border: 1px solid var(--line); border-radius: 6px;
+             padding: .4rem .6rem; font: inherit; }
 .hint { color: var(--dim); font-size: .85rem; margin: .6rem 0 .3rem; }
 
 #toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%);

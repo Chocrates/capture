@@ -60,7 +60,7 @@ fn everything_marked_hidden_stays_hidden_until_asked_for() {
     // If a rule below gave one of them a `display`, it would be on screen from
     // the start — and the check above is what stops that.
     let html = ui("index.html");
-    for id in ["confirm", "toast"] {
+    for id in ["confirm", "ask", "toast"] {
         assert!(
             html.contains(&format!("id=\"{id}\"")) && html.contains("hidden"),
             "{id} should start hidden"
@@ -518,6 +518,31 @@ fn redrawing_a_note_does_not_count_as_going_somewhere() {
     assert!(
         actions.contains("showNote("),
         "this test would pass vacuously if actions redrew nothing"
+    );
+}
+
+#[test]
+fn no_action_waits_on_a_dialog_a_mac_never_draws() {
+    // WKWebView leaves alert, confirm and prompt to its host, and wry
+    // implements none of them: on a Mac `prompt()` answers null at once and
+    // `confirm()` answers false. Make a task, Tag, Rename and Move all read
+    // that as "cancelled" and did nothing, with no error anywhere. Linux
+    // draws the dialog, so nothing on the machine this was written on showed it.
+    let code = ui_code("app.js");
+    for native in ["prompt(", "confirm(", "alert("] {
+        let used = code.match_indices(native).any(|(at, _)| {
+            let before = code[..at].chars().next_back();
+            !before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.')
+                || code[..at].ends_with("window.")
+        });
+        assert!(
+            !used,
+            "the page calls {native}), which a Mac answers without asking"
+        );
+    }
+    assert!(
+        code.contains("function ask("),
+        "there is no in-page question"
     );
 }
 
