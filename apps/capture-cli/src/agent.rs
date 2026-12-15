@@ -580,16 +580,18 @@ match the title.
 Plain text, not markdown: headings, bold and tables are shown as typed.
 Only these lines are read specially:
 
-- A line starting `- `, `* `, `[ ]` or `[x]` is a checklist item, with a tick
-  box. Use it only for things to do. The answer's `checklist` field counts them.
-- A line starting `•` or a number (`1.`, `2)`) is plain text: use these for
-  ordinary bullets and ordered lists.
+- A line starting `[ ]` or `[x]` (or `- [ ]`, `- [x]`) is a checklist item,
+  with a tick box. Use it only for things to do. The answer's `checklist`
+  field counts them.
+- A plain bullet (`- `, `* `, `•`) or a number (`1.`, `2)`) is plain text: use
+  these for notes and ordered lists.
 - `[[...]]` is a link; `@person`, `#tag` and `^project` are mentions, which
   `capture mentions` and the person's wiki gather.
 
-A page is never read for dates or tasks. A date in it does not ring, and its
-checklist items stay on the page: they are not in `capture tasks`. If the
-person has to act on something, tell them in the conversation.
+A page is never read for dates. A date in it does not ring. Its open checklist
+items are listed under "on pages" by `capture tasks` and ticked on the page
+with `capture tick-at <page> <number>`; they have no due date or alert. If the
+person has to act on something by a day, tell them in the conversation.
 `capture read --stdin` shows what a text would become before you write it.
 
 ## Changing what is there

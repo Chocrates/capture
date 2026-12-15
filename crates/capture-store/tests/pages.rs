@@ -225,7 +225,7 @@ fn checklist_lines_are_ticked_by_line_without_an_edit() {
     let scratch = Scratch::new("ticks");
     let paths = scratch.paths();
     let page = pages::create(&paths, "Packing", None).unwrap();
-    let text = "Packing\n\n- passport\n- charger\n[x] tickets\nsome prose";
+    let text = "Packing\n\n- [ ] passport\n[ ] charger\n[x] tickets\n- a plain bullet is prose\nsome prose";
     mutate::edit(&paths, &page.slug, text).unwrap();
     assert_eq!(
         items(&paths, &page.slug),
@@ -250,7 +250,7 @@ fn checklist_lines_are_ticked_by_line_without_an_edit() {
     mutate::edit(
         &paths,
         &page.slug,
-        "Packing\n\n- charger\n- passport\n[x] tickets\n- adapter",
+        "Packing\n\n[ ] charger\n- [ ] passport\n[x] tickets\n[ ] adapter",
     )
     .unwrap();
     assert_eq!(
@@ -645,4 +645,50 @@ fn a_destroyed_page_leaves_its_links_broken_and_its_children_unfiled() {
         named.iter().all(|n| n.alias != "trip"),
         "the destroyed page is not listed"
     );
+}
+
+#[test]
+fn open_boxes_on_pages_are_listed_beside_the_tasks() {
+    // A box is how somebody writes "this is to do", and a list of what is
+    // outstanding that left them out sent the reader hunting (2026-12-14).
+    // A plain bullet is a note and is not listed.
+    let scratch = Scratch::new("boxes");
+    let paths = scratch.paths();
+    let page = pages::create(&paths, "Offsite", None).unwrap();
+    let name = page.name.clone().unwrap();
+    mutate::edit(
+        &paths,
+        &name,
+        "Offsite\n- the venue was too small last year\n[ ] book the venue\n- [x] pick a date\n- [ ] send the invite",
+    )
+    .unwrap();
+    let _ = Session::open(paths.clone()).unwrap();
+
+    let open = |paths: &StorePaths| -> Vec<(String, u32, String)> {
+        capture_store::projection::current(paths)
+            .unwrap()
+            .page_items_open()
+            .unwrap()
+            .into_iter()
+            .map(|b| (b.page, b.ord, b.item))
+            .collect()
+    };
+    assert_eq!(
+        open(&paths),
+        vec![
+            ("offsite".into(), 0, "book the venue".into()),
+            ("offsite".into(), 2, "send the invite".into()),
+        ]
+    );
+
+    promote::tick_at(&paths, &name, 0, true).unwrap();
+    let _ = Session::open(paths.clone()).unwrap();
+    assert_eq!(
+        open(&paths),
+        vec![("offsite".into(), 2, "send the invite".into())]
+    );
+
+    // Still not a task: no due date, no band.
+    let store = capture_store::projection::current(&paths).unwrap();
+    assert!(store.tasks_outstanding("2026-12-14").unwrap().is_empty());
 }

@@ -657,13 +657,16 @@ pub struct ChecklistLine {
 
 /// The checklist lines of a page, in order (pages, 2026-10-13).
 ///
-/// A line whose first non-space characters are `- `, `* `, `[ ]` or `[x]` —
-/// or markdown's `- [ ]` / `- [x]` — is an item. One item per line, which is
-/// how a list is written when it is a page rather than a capture, and the
-/// shape markdown's task lists have, so markdown later is a superset.
+/// A line whose first non-space characters are a box — `[ ]`, `[x]` or `[X]`,
+/// or markdown's `- [ ]` / `* [x]` — is an item. One item per line, the shape
+/// markdown's task lists have, so markdown later is a superset.
 ///
-/// The marker needs its space: `-5 degrees`, `--verbose` and `*emphasis*` are
-/// prose. A marker with nothing after it is not an item.
+/// A plain `- ` or `* ` bullet is not an item (2026-12-14). It was, and that
+/// made every bulleted note on a page a tick box and, once page boxes reached
+/// the task list, a thing to do: bullets are how notes are taken, and a box is
+/// how somebody says "this is to do". The box is the deliberate act.
+///
+/// A box with nothing after it is not an item.
 ///
 /// Read only from pages. A capture is read by the recognizer and its lists are
 /// the comma form, [`list_of`].
@@ -672,10 +675,10 @@ pub fn checklist_of(text: &str) -> alloc::vec::Vec<ChecklistLine> {
     let mut out = alloc::vec::Vec::new();
     for (at, line) in text.lines().enumerate() {
         let l = line.trim_start();
-        let (rest, bulleted) = match l.strip_prefix("- ").or_else(|| l.strip_prefix("* ")) {
-            Some(r) => (r.trim_start(), true),
-            None => (l, false),
-        };
+        let rest = l
+            .strip_prefix("- ")
+            .or_else(|| l.strip_prefix("* "))
+            .map_or(l, str::trim_start);
         let (rest, done) = if let Some(r) = rest.strip_prefix("[ ]") {
             (r, false)
         } else if let Some(r) = rest
@@ -683,8 +686,6 @@ pub fn checklist_of(text: &str) -> alloc::vec::Vec<ChecklistLine> {
             .or_else(|| rest.strip_prefix("[X]"))
         {
             (r, true)
-        } else if bulleted {
-            (rest, false)
         } else {
             continue;
         };

@@ -6,7 +6,7 @@
 //! edit to a page changes its words and nothing else, the calendar and the task
 //! list never see it, and `promote::reread` hands it back to the recognizer.
 //!
-//! Its checklist lines (`- `, `[ ]`, `[x]`) are expanded by the projection into
+//! Its checklist lines (`[ ]`, `[x]`, `- [ ]`) are expanded by the projection into
 //! the same rows a `#list:` capture's items use, so ticking one is the item tick
 //! every surface already draws.
 

@@ -184,9 +184,9 @@ fn wrote_json(name: Option<&str>) -> Result<()> {
         .promotion_of(&tgt)?
         .map_or_else(|| "note".to_string(), |p| p.kind);
     let shown = row.alias.clone().unwrap_or_else(|| row.slug.clone());
-    // On a page every "- " line is a checklist item, which is not how a model
-    // writes a bullet. Counting them in the answer is what lets a writer see
-    // that ten agenda lines just became ten tasks (agent-use feedback 7, 20).
+    // On a page every box line is a checklist item, and every open one is listed
+    // by `capture tasks`. Counting them in the answer is what lets a writer see
+    // what just became something to do (agent-use feedback 7, 20).
     let checklist = if kind == "page" {
         row.text
             .as_deref()
@@ -198,8 +198,8 @@ fn wrote_json(name: Option<&str>) -> Result<()> {
         (n, 0) => n,
         (n, c) => {
             let items = format!(
-                "{c} checklist item{} on this page: every line starting \"- \", \"* \" or \"[ ]\" is one. \
-                 Write \"• \" or \"1. \" for lines that are not to do.",
+                "{c} checklist item{} on this page: every line starting \"[ ]\" or \"- [ ]\" is one, \
+                 and the open ones are listed by `capture tasks`. A plain \"- \" bullet is not.",
                 if c == 1 { "" } else { "s" }
             );
             Some(match n {

@@ -231,7 +231,7 @@ fn the_window_answers_what_the_store_holds() {
     assert_eq!(made.name.as_deref(), Some("trip-packing"));
     ipc::edit(
         "trip-packing".into(),
-        "Trip packing\nflight friday 9am with @sam\n- passport\n[x] charger".into(),
+        "Trip packing\nflight friday 9am with @sam\n- [ ] passport\n[x] charger".into(),
     )
     .unwrap();
     capture_store::promote::settle(&paths).unwrap();

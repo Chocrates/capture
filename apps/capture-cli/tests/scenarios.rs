@@ -1944,7 +1944,7 @@ fn a_page_is_started_written_ticked_and_handed_back() {
     s.ok(&[
         "edit",
         "gym-routine",
-        "Gym routine\nevery monday at 2pm\n- squats\n[x] stretch",
+        "Gym routine\nevery monday at 2pm\n- [ ] squats\n- warm up first\n[x] stretch",
     ]);
     let shown = s.ok(&["show", "gym-routine"]);
     assert!(shown.contains("page"), "{shown}");

@@ -1553,6 +1553,36 @@ pub fn tasks() -> std::result::Result<Vec<TaskLine>, String> {
     })())
 }
 
+/// An open box on a page, for the tasks view.
+#[derive(Serialize, Debug)]
+pub struct PageBox {
+    /// The page's slug, which a tick names.
+    pub slug: String,
+    /// What the page is called.
+    pub page: String,
+    /// Which item of the page, as `tick_item_at` counts them from 0.
+    pub ord: u32,
+    pub item: String,
+}
+
+/// Open boxes on pages: not tasks, but written as things to do (2026-12-14).
+/// Ticked on the page, through `tick_item_at`, as the page itself ticks them.
+#[tauri::command]
+pub fn page_boxes() -> std::result::Result<Vec<PageBox>, String> {
+    wire((|| {
+        let s = read_only()?;
+        Ok(s.page_items_open()?
+            .into_iter()
+            .map(|b| PageBox {
+                slug: b.slug,
+                page: b.page,
+                ord: b.ord,
+                item: b.item,
+            })
+            .collect())
+    })())
+}
+
 /// Mark one occurrence complete, or not.
 #[tauri::command]
 pub fn set_occurrence(name: String, occ: i64, done: bool) -> std::result::Result<(), String> {

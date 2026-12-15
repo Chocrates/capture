@@ -502,9 +502,12 @@ pub fn tasks(paths: &StorePaths, json: bool) -> Result<()> {
         });
     }
 
+    let boxes = store.page_items_open()?;
+
     answer(
         &Tasks {
             rows,
+            boxes,
             unread: unread(&store),
         },
         json,
@@ -515,6 +518,8 @@ pub fn tasks(paths: &StorePaths, json: bool) -> Result<()> {
 /// Every outstanding task, banded.
 struct Tasks {
     rows: Vec<Task>,
+    /// Open boxes on pages: not tasks, but things somebody wrote as to do.
+    boxes: Vec<capture_store::projection::PageItem>,
     unread: usize,
 }
 
@@ -527,7 +532,11 @@ struct Task {
 
 impl View for Tasks {
     fn json(&self) -> Json {
-        let Tasks { rows, unread } = self;
+        let Tasks {
+            rows,
+            boxes,
+            unread,
+        } = self;
         let items = rows.iter().map(|Task { slug, text, row }| {
             let capture_store::projection::TaskRow {
                 tgt: _, // named by `slug`
@@ -549,12 +558,30 @@ impl View for Tasks {
         // An object rather than the bare array it used to be, so the count can
         // ride along. A consumer reading an empty list as "no tasks" was being
         // told something that might not be true.
-        obj([("tasks", arr(items)), ("unread", unread.into())])
+        // Apart from `tasks`, because they are not tasks: no band, no due
+        // date, ticked on the page by number (`tick-at`, counted from 1).
+        let on_pages = boxes.iter().map(|b| {
+            obj([
+                ("page", b.page.as_str().into()),
+                ("slug", b.slug.as_str().into()),
+                ("item", b.item.as_str().into()),
+                ("number", (b.ord as u64 + 1).into()),
+            ])
+        });
+        obj([
+            ("tasks", arr(items)),
+            ("on_pages", arr(on_pages)),
+            ("unread", unread.into()),
+        ])
     }
 
     fn prose(&self) {
-        let Tasks { rows, unread } = self;
-        if rows.is_empty() {
+        let Tasks {
+            rows,
+            boxes,
+            unread,
+        } = self;
+        if rows.is_empty() && boxes.is_empty() {
             say!("Nothing outstanding.");
             say!();
             say!("A capture becomes one on its own where a verb and a day agree —");
@@ -585,6 +612,14 @@ impl View for Tasks {
                     t.row.descriptor,
                     t.text.as_deref().map(first_line).unwrap_or_default()
                 );
+            }
+        }
+        // Last, and under their own heading: a box on a page has no day, so
+        // it has no band, and it is ticked on the page rather than done.
+        if !boxes.is_empty() {
+            say!("on pages   (capture tick-at <page> <number>)");
+            for b in boxes {
+                say!("  {:<28}  {:>3}  {}", b.page, b.ord + 1, b.item);
             }
         }
         say_if_behind(*unread);

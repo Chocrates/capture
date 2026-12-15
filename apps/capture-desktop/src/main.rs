@@ -30,6 +30,7 @@ fn main() {
             ipc::timeline,
             ipc::agenda,
             ipc::tasks,
+            ipc::page_boxes,
             ipc::set_occurrence,
             ipc::set_task_done,
             ipc::note,

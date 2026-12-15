@@ -35,11 +35,29 @@ text.
 
 ### Requirement: Checklist lines in a page are ticked by line
 
-In a page, a line beginning `- `, `* `, `[ ]`, `[x]` or `[X]` SHALL be a
-checklist item. Ticking an item on the page SHALL NOT change the text. A tick
-SHALL follow its item when lines are reordered.
+In a page, a line beginning `[ ]`, `[x]` or `[X]`, alone or after a `- ` or
+`* ` bullet, SHALL be a checklist item. A plain `- ` or `* ` bullet SHALL be
+prose. Ticking an item on the page SHALL NOT change the text. A tick SHALL
+follow its item when lines are reordered.
+
+#### Scenario: A bullet is a note
+- **WHEN** a page holds "- the deploy went well"
+- **THEN** it is a line of text with no tick box
+- **AND** it is not listed by the tasks view
 
 #### Scenario: Ticked without an edit
-- **WHEN** "- passport" on a packing page is ticked
+- **WHEN** "- [ ] passport" on a packing page is ticked
 - **THEN** the page's text is unchanged
 - **AND** the item shows as done on every device
+
+### Requirement: Open checklist items on pages are listed beside the tasks
+
+The tasks view SHALL list every open checklist item on a page, under its own
+heading after the banded tasks, with the page it is on. Such an item SHALL NOT
+become a task: it has no due date, no alert and no place on the agenda, and it
+SHALL be ticked on the page.
+
+#### Scenario: A box reaches the task list
+- **WHEN** a page holds "[ ] book the venue"
+- **THEN** `capture tasks` lists "book the venue" under "on pages", naming the page
+- **AND** ticking it there ticks it on the page, and it leaves the list

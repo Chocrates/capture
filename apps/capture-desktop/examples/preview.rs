@@ -134,6 +134,7 @@ fn call(name: &str, a: &Value) -> Result<Value, String> {
         "agenda" => ser(ipc::agenda(s(a, "day"))),
         "month" => ser(ipc::month(s(a, "day"))),
         "tasks" => ser(ipc::tasks()),
+        "page_boxes" => ser(ipc::page_boxes()),
         "note" => ser(ipc::note(s(a, "name"))),
         "search" => ser(ipc::search(s(a, "query"))),
         "mentioning" => ser(ipc::mentioning(s(a, "sigil"), s(a, "value"))),

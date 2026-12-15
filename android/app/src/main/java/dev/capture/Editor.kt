@@ -103,7 +103,7 @@ fun Editor(note: NoteSummary?, model: Model) {
             textStyle = MaterialTheme.typography.bodyLarge,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             placeholder = {
-                Text("Write. [[ links a page, @ a person, ^ a project, # a tag; \"- \" starts a checklist line.")
+                Text("Write. [[ links a page, @ a person, ^ a project, # a tag; \"[ ] \" starts a checklist line.")
             },
         )
     }

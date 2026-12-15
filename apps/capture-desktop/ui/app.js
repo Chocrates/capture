@@ -1200,7 +1200,7 @@ async function showNote(name, into = view) {
     // A page is undone by "Make it a capture again" among the actions, so it
     // says what it is rather than offering the same thing a second time.
     into.append(
-      el("p", "hint", "A page: nothing in it goes on the calendar or the task list."),
+      el("p", "hint", "A page: nothing in it goes on the calendar. Its open boxes are listed under Tasks."),
     );
   } else if (page.promotion && page.promotion.pinned) {
     const box = el("div", "suggestion");
@@ -1316,7 +1316,7 @@ function editNote(n) {
   const hint = el(
     "p",
     "hint",
-    "⌘/Ctrl+Enter saves · Escape cancels · [[ page · @ person · ^ project · # tag · \"- \" checklist line",
+    "⌘/Ctrl+Enter saves · Escape cancels · [[ page · @ person · ^ project · # tag · \"[ ] \" checklist line",
   );
   const suggestions = el("div", "completions");
   suggestions.hidden = true;
@@ -1887,13 +1887,16 @@ async function showTasks() {
   current = "tasks";
   view.replaceChildren();
 
-  const rows = await call("tasks", {});
+  const [rows, boxes] = await Promise.all([
+    call("tasks", {}),
+    call("page_boxes", {}),
+  ]);
   if (stale(mine)) return;
 
   const frame = el("div", "tasks");
   view.append(frame);
 
-  if (!rows.length) {
+  if (!rows.length && !boxes.length) {
     // Plainly, and not as a failure. Nothing outstanding is the good state.
     frame.append(el("p", "empty", "Nothing outstanding."));
     return;
@@ -1933,6 +1936,29 @@ async function showTasks() {
       open.addEventListener("click", () => openNote(row.slug));
       li.append(box, open);
       if (row.due) li.append(el("span", "task-due", row.due));
+      ul.append(li);
+    }
+    frame.append(ul);
+  }
+
+  // Open boxes on pages, last and apart: a page is never read for a day, so a
+  // box on one has no band, and it is ticked on the page as the page ticks it.
+  if (boxes.length) {
+    frame.append(el("div", "band-label", "On pages"));
+    const ul = el("ul", "task-rows");
+    for (const b of boxes) {
+      const li = el("li", "task-row");
+      const box = el("input");
+      box.type = "checkbox";
+      box.checked = false;
+      box.title = "done";
+      box.addEventListener("change", async () => {
+        await call("tick_item_at", { name: b.slug, ord: b.ord, done: box.checked });
+        showTasks();
+      });
+      const open = el("button", "task-text", b.item);
+      open.addEventListener("click", () => openNote(b.slug));
+      li.append(box, open, el("span", "task-due", b.page));
       ul.append(li);
     }
     frame.append(ul);

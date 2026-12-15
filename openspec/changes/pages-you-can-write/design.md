@@ -39,8 +39,10 @@ binds or nests in the same step.
 
 ### D3. Checklist lines are read from the text, ticked by line
 
-A line whose first non-space characters are `- `, `* `, `[ ]`, `[x]` or `[X]`
-is a checklist item. The text after the marker is the item. `[x]` written in
+A line whose first non-space characters are `[ ]`, `[x]` or `[X]`, or the
+same box after a `- ` or `* ` bullet, is a checklist item. A plain `- ` or `* `
+bullet is prose (changed 2026-12-14: bullets are how notes are taken, and every
+bulleted note had become a tick box). The text after the marker is the item. `[x]` written in
 the text means done; a tick made on the page is an item tick (the mechanism
 `#list:` items already use), reconciled by item text so reordering lines keeps
 ticks. Ticking does not rewrite the text, so a tick is never an edit and never

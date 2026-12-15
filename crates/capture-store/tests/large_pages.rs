@@ -88,7 +88,7 @@ fn a_megabyte_page_and_a_ten_thousand_line_checklist() {
 
     let mut list = String::from("Inventory\n");
     for i in 0..10_000 {
-        list.push_str(&format!("- part number {i}\n"));
+        list.push_str(&format!("- [ ] part number {i}\n"));
     }
     let inventory = pages::create(&paths, "Inventory", None)
         .unwrap()

@@ -1908,7 +1908,7 @@ fn a_page_is_written_and_ticked_from_the_phone() {
     assert_eq!(made.name.as_deref(), Some("packing-list"));
     a.edit(
         made.slug.clone(),
-        "Packing list\nflight friday 9am\n- passport\n[x] charger\nwith @sarah".into(),
+        "Packing list\nflight friday 9am\n- [ ] passport\n[x] charger\nwith @sarah".into(),
     )
     .unwrap();
     a.settle().unwrap();
@@ -1980,7 +1980,7 @@ fn a_page_reads_once_and_says_what_links_to_it() {
         packing.slug.clone(),
         "Packing list
 for the trip
-- passport
+- [ ] passport
 [x] charger
 
 that's all"

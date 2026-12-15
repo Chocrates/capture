@@ -395,11 +395,11 @@ fn what_an_agent_wrote_can_be_checked_from_the_command_line() {
     let s = Store::new("checked");
     s.person(&["agent", "add", "claude"]);
 
-    // The checklist count: ten markdown bullets are ten tasks, and the answer
-    // says so instead of a null notice.
+    // The checklist count: boxes are items and plain bullets are prose, and
+    // the answer says so instead of a null notice.
     let made = s.agent(
         &["page", "new", "Meeting", "--stdin", "--json"],
-        Some("Agenda\n- context lake\n- schema\n1. ordered is plain\n• so is this\n"),
+        Some("Agenda\n- [ ] context lake\n[ ] schema\n- a bullet is plain\n1. ordered is plain\n• so is this\n"),
     );
     assert_eq!(made["checklist"], 2, "{made}");
     assert!(
@@ -460,7 +460,7 @@ fn what_an_agent_wrote_can_be_checked_from_the_command_line() {
     let out = s.run(
         Some("claude"),
         &["read", "--stdin"],
-        Some("check the Okta login and the /openid/* path\n- one task\n"),
+        Some("check the Okta login and the /openid/* path\n- [ ] one task\n"),
     );
     let said = String::from_utf8_lossy(&out.stdout);
     assert!(
@@ -506,4 +506,31 @@ fn the_person_sees_what_an_agent_wrote_and_edited() {
 
     let out = s.run(None, &["agent", "log", "nobody"], None);
     assert_eq!(out.status.code(), Some(2));
+}
+
+#[test]
+fn a_box_an_agent_writes_on_a_page_reaches_the_task_list() {
+    // Agent-use feedback 19: checklist items written on a page never reached
+    // `capture tasks`. A box is to do and is listed; a bullet is a note.
+    let s = Store::new("boxes");
+    s.person(&["agent", "add", "claude"]);
+    s.agent(
+        &["page", "new", "Offsite", "--stdin", "--json"],
+        Some("- notes from last year\n[ ] book the venue\n"),
+    );
+
+    let tasks: Value = serde_json::from_str(s.person(&["tasks", "--json"]).trim()).unwrap();
+    let on_pages = tasks["on_pages"].as_array().unwrap();
+    assert_eq!(on_pages.len(), 1, "{tasks}");
+    assert_eq!(on_pages[0]["item"], "book the venue");
+    assert_eq!(on_pages[0]["page"], "offsite");
+    assert_eq!(on_pages[0]["number"], 1);
+
+    let prose = s.person(&["tasks"]);
+    assert!(prose.contains("on pages"), "{prose}");
+    assert!(prose.contains("book the venue"), "{prose}");
+
+    s.person(&["tick-at", "offsite", "1"]);
+    let tasks: Value = serde_json::from_str(s.person(&["tasks", "--json"]).trim()).unwrap();
+    assert!(tasks["on_pages"].as_array().unwrap().is_empty(), "{tasks}");
 }

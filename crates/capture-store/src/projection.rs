@@ -985,6 +985,20 @@ pub struct TaskRow {
     pub band: Band,
 }
 
+/// An open box on a page: listed beside the tasks, ticked on the page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageItem {
+    pub tgt: EventId,
+    /// The page's slug, which a tick names.
+    pub slug: String,
+    /// What the page is called: its name, or its slug where it has none.
+    pub page: String,
+    /// Which item of the page, as a tick counts them.
+    pub ord: u32,
+    /// The words after the box.
+    pub item: String,
+}
+
 /// An entity, as a surface reads it.
 ///
 /// Assembled here rather than by each surface. A page is a display name, a
@@ -1674,6 +1688,50 @@ impl Store {
                 descriptor,
                 due,
                 band,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Open boxes on pages, page by page in the order they were written.
+    ///
+    /// A page is never read for a type, so a box on it is not a task: it has
+    /// no due date, no alert and no place on the agenda, and it is ticked on
+    /// the page. But a box is how somebody writes "this is to do", and a list
+    /// of what is outstanding that left them out sent the reader hunting
+    /// through pages for them (2026-12-14). So they are listed beside the
+    /// tasks, as what they are.
+    ///
+    /// Only boxes — `[ ]`, `- [ ]` — because only boxes are items: a plain
+    /// bullet is how notes are taken (`capture_parse::checklist_of`).
+    pub fn page_items_open(&self) -> Result<Vec<PageItem>> {
+        let mut st = self.conn.prepare(
+            "SELECT li.tgt, n.slug, n.alias, li.ord, li.item
+               FROM list_items li
+               JOIN promotions p ON p.tgt = li.tgt AND p.kind = 'page'
+               JOIN notes n ON n.tgt = li.tgt AND n.redacted_at IS NULL
+              WHERE li.done = 0
+              ORDER BY n.created_wall ASC, li.ord ASC",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok((
+                r.get::<_, Vec<u8>>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<String>>(2)?,
+                r.get::<_, i64>(3)?,
+                r.get::<_, String>(4)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for r in rows {
+            let (id, slug, alias, ord, item) = r?;
+            let Some(tgt) = id_from(id) else { continue };
+            out.push(PageItem {
+                tgt,
+                page: alias.unwrap_or_else(|| slug.clone()),
+                slug,
+                ord: ord as u32,
+                item,
             });
         }
         Ok(out)
