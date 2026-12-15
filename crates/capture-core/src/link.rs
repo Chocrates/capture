@@ -63,7 +63,16 @@ pub fn name_for(title: &str) -> Option<String> {
         .replace("i\u{307}", "i");
     let mut out = String::new();
     for g in lowered.graphemes(true) {
-        if g.chars().next().is_some_and(char::is_alphanumeric) {
+        // A cluster that starts with a combining mark has no letter under it:
+        // one after a line separator (U+2028) stood alone, and some marks
+        // count as alphabetic, so `𑊊-\u{1e08f}` was a name whose mark joined
+        // its hyphen when read again, and it named something else (found by
+        // the property test, 2026-12-14). A mark with nothing to sit on is a
+        // break, as any other non-letter is.
+        let base = g.chars().next();
+        if base.is_some_and(|c| {
+            c.is_alphanumeric() && !unicode_normalization::char::is_combining_mark(c)
+        }) {
             // A prepended mark (Malayalam's dot reph, U+0D4E) joins the space
             // after it into one cluster, which put a space inside a name
             // (found by the property test, 2026-11-15). The cluster's letters
